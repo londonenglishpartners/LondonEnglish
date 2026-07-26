@@ -1,0 +1,274 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum UserType {
+  INDIVIDUAL
+  CORPORATE
+  TEACHER
+  ADMIN
+}
+
+enum CourseType {
+  GENERAL
+  BUSINESS
+  TEACHER_UPSKILLING
+}
+
+enum CourseLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum PaymentMethod {
+  MOBILE_MONEY
+  CARD
+  BANK_TRANSFER
+}
+
+// Core Tables
+model User {
+  id                String   @id @default(uuid())
+  email             String   @unique
+  passwordHash      String   @map("password_hash")
+  firstName         String   @map("first_name")
+  lastName          String   @map("last_name")
+  phone             String?
+  country           String   // CI, SN, CM, etc.
+  userType          UserType @default(INDIVIDUAL) @map("user_type")
+  preferredLanguage String   @default("fr") @map("preferred_language")
+  timezone          String   @default("Africa/Abidjan")
+  emailVerifiedAt   DateTime? @map("email_verified_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  company         Company?   @relation(fields: [companyId], references: [id])
+  companyId       String?    @map("company_id")
+  bookings        Booking[]
+  teacherProfile  Teacher?
+  notifications   Notification[]
+  
+  @@map("users")
+}
+
+model Company {
+  id             String   @id @default(uuid())
+  name           String
+  industry       String?
+  size           String?  // small, medium, large
+  billingAddress String?  @map("billing_address")
+  country        String
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users    User[]
+  bookings Booking[]
+
+  @@map("companies")
+}
+
+model Course {
+  id               String     @id @default(uuid())
+  type             CourseType
+  level            CourseLevel
+  titleFr          String     @map("title_fr")
+  titleEn          String     @map("title_en")
+  descriptionFr    String     @map("description_fr")
+  descriptionEn    String     @map("description_en")
+  durationWeeks    Int        @map("duration_weeks")
+  priceEur         Decimal    @map("price_eur") @db.Decimal(10, 2)
+  priceLocal       Decimal    @map("price_local") @db.Decimal(10, 2)
+  localCurrency    String     @default("XOF") @map("local_currency")
+  maxParticipants  Int        @default(1) @map("max_participants")
+  isActive         Boolean    @default(true) @map("is_active")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  bookings Booking[]
+  sessions Session[]
+
+  @@map("courses")
+}
+
+model Teacher {
+  id                  String   @id @default(uuid())
+  userId              String   @unique @map("user_id")
+  qualifications      Json?
+  specialties         String[]
+  bioEn               String?  @map("bio_en")
+  bioFr               String?  @map("bio_fr")
+  hourlyRate          Decimal  @map("hourly_rate") @db.Decimal(10, 2)
+  timezone            String   @default("Europe/London")
+  availabilitySchedule Json?   @map("availability_schedule")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id])
+  bookings Booking[]
+  sessions Session[]
+
+  @@map("teachers")
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  courseId        String        @map("course_id")
+  teacherId       String?       @map("teacher_id")
+  companyId       String?       @map("company_id")
+  status          BookingStatus @default(PENDING)
+  bookingType     String        @default("individual") @map("booking_type") // individual, group
+  groupSize       Int           @default(1) @map("group_size")
+  startDate       DateTime      @map("start_date")
+  endDate         DateTime      @map("end_date")
+  totalPriceEur   Decimal       @map("total_price_eur") @db.Decimal(10, 2)
+  currency        String        @default("EUR")
+  paymentStatus   PaymentStatus @default(PENDING) @map("payment_status")
+  paymentMethod   PaymentMethod? @map("payment_method")
+  cancellationReason String?    @map("cancellation_reason")
+  cancelledAt     DateTime?     @map("cancelled_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id])
+  course   Course    @relation(fields: [courseId], references: [id])
+  teacher  Teacher?  @relation(fields: [teacherId], references: [id])
+  company  Company?  @relation(fields: [companyId], references: [id])
+  payments Payment[]
+  sessions Session[]
+
+  @@map("bookings")
+}
+
+model Session {
+  id             String    @id @default(uuid())
+  bookingId      String    @map("booking_id")
+  teacherId      String?   @map("teacher_id")
+  scheduledAt    DateTime  @map("scheduled_at")
+  durationMinutes Int      @default(60) @map("duration_minutes")
+  meetingLink    String?   @map("meeting_link")
+  status         String    @default("scheduled") // scheduled, completed, cancelled, no_show
+  teacherNotes   String?   @map("teacher_notes")
+  studentFeedback String?  @map("student_feedback")
+  rating         Int?
+  courseId       String    @map("course_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  booking  Booking  @relation(fields: [bookingId], references: [id])
+  course   Course   @relation(fields: [courseId], references: [id])
+  teacher  Teacher? @relation(fields: [teacherId], references: [id])
+
+  @@map("sessions")
+}
+
+model Payment {
+  id                    String        @id @default(uuid())
+  bookingId             String        @map("booking_id")
+  amountEur             Decimal       @map("amount_eur") @db.Decimal(10, 2)
+  amountLocal           Decimal       @map("amount_local") @db.Decimal(10, 2)
+  currency              String
+  paymentProvider       String        @map("payment_provider") // stripe, flutterwave, bank_transfer
+  providerTransactionId String?       @map("provider_transaction_id")
+  status                PaymentStatus @default(PENDING)
+  paidAt                DateTime?     @map("paid_at")
+  refundedAt            DateTime?     @map("refunded_at")
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@map("payments")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  type      String    // email, push, sms, whatsapp
+  titleFr   String    @map("title_fr")
+  bodyFr    String    @map("body_fr")
+  data      Json?
+  isRead    Boolean   @default(false) @map("is_read")
+  sentAt    DateTime? @map("sent_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
+
+model EmailCampaign {
+  id           String    @id @default(uuid())
+  name         String
+  subjectFr    String    @map("subject_fr")
+  subjectEn    String    @map("subject_en")
+  bodyFr       String    @map("body_fr")
+  bodyEn       String    @map("body_en")
+  audienceSegment String? @map("audience_segment")
+  scheduledAt  DateTime? @map("scheduled_at")
+  sentAt       DateTime? @map("sent_at")
+  opensCount   Int       @default(0) @map("opens_count")
+  clicksCount  Int       @default(0) @map("clicks_count")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@map("email_campaigns")
+}
+
+model TeacherApplication {
+  id                String   @id @default(uuid())
+  firstName         String   @map("first_name")
+  lastName          String   @map("last_name")
+  email             String
+  phone             String?
+  country           String
+  qualification     String   // CELTA, TRINITY, DELTA, OTHER
+  certificateNumber String?  @map("certificate_number")
+  yearsExperience   Int      @map("years_experience")
+  specialties       String[] // GENERAL, BUSINESS, EXAM_PREP, TEACHER_TRAINING, UK_UPSELL
+  availability      String   // full_time, part_time, weekends, evenings
+  motivationMessage String?  @map("motivation_message")
+  status            String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedBy        String?  @map("reviewed_by")
+  reviewedAt        DateTime? @map("reviewed_at")
+  rejectionReason   String?  @map("rejection_reason")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("teacher_applications")
+}
